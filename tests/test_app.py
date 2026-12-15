@@ -94,3 +94,23 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("Матрицы", response.get_data(as_text=True))
         missing = self.client.post("/topics/99/edit", data={"name": "Матрицы", "minutes": "30"})
         self.assertEqual(missing.status_code, 404)
+
+
+    def test_schedule_displays_daily_capacity_and_oversized_topic(self):
+        from datetime import date
+        from unittest.mock import patch
+
+        with patch("app.date", wraps=date) as clock:
+            clock.today.return_value = date(2027, 1, 13)
+            self.save_exam()
+            self.add_topic("Матрицы", "40")
+            self.add_topic("Определители", "40")
+            page = self.add_topic("Длинная тема", "90")
+        schedule = page.split('id="schedule"', 1)[1]
+        self.assertEqual(schedule.count("40 / 60 мин"), 2)
+        self.assertIn('datetime="2027-01-13"', schedule)
+        self.assertIn('datetime="2027-01-14"', schedule)
+        self.assertNotIn('datetime="2027-01-15"', schedule)
+        unscheduled = schedule.split("Не поместилось", 1)[1]
+        self.assertIn("Длинная тема", unscheduled)
+        self.assertIn("больше дневного лимита", unscheduled)
