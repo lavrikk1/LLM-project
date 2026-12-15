@@ -105,7 +105,7 @@ def create_app(test_config=None):
             connection.execute("INSERT INTO topics (name, minutes) VALUES (?, ?)", (name, minutes))
         return redirect(url_for("index", _anchor="topics"), code=303)
 
-    @app.post("/topics/<int:topic_id>/edit")
+    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/edit")
     def edit_topic(topic_id):
         try:
             name, minutes = topic_fields()
@@ -121,7 +121,7 @@ def create_app(test_config=None):
                 abort(404)
         return redirect(url_for("index", _anchor=f"topic-{topic_id}"), code=303)
 
-    @app.post("/topics/<int:topic_id>/delete")
+    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/delete")
     def delete_topic(topic_id):
         connection = db()
         with connection:
