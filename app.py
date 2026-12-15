@@ -4,7 +4,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from flask import Flask, flash, g, redirect, render_template, request, url_for
+from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
 
@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS exam (
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     exam_date TEXT NOT NULL,
     daily_minutes INTEGER NOT NULL CHECK (daily_minutes BETWEEN 1 AND 1440)
+);
+CREATE TABLE IF NOT EXISTS topics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    minutes INTEGER NOT NULL CHECK (minutes > 0)
 );
 """
 
@@ -48,7 +53,8 @@ def create_app(test_config=None):
     @app.get("/")
     def index():
         exam = db().execute("SELECT * FROM exam WHERE id = 1").fetchone()
-        return render_template("index.html", exam=exam)
+        topics = db().execute("SELECT * FROM topics ORDER BY id").fetchall()
+        return render_template("index.html", exam=exam, topics=topics)
 
     @app.post("/exam")
     def save_exam():
@@ -87,7 +93,55 @@ def create_app(test_config=None):
         flash("Настройки экзамена сохранены.", "success")
         return redirect(url_for("index"), code=303)
 
+    @app.post("/topics")
+    def add_topic():
+        try:
+            name, minutes = topic_fields()
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for("index", _anchor="topics"), code=303)
+        connection = db()
+        with connection:
+            connection.execute("INSERT INTO topics (name, minutes) VALUES (?, ?)", (name, minutes))
+        return redirect(url_for("index", _anchor="topics"), code=303)
+
+    @app.post("/topics/<int:topic_id>/edit")
+    def edit_topic(topic_id):
+        try:
+            name, minutes = topic_fields()
+        except ValueError as error:
+            flash(str(error), "error")
+            return redirect(url_for("index", _anchor=f"topic-{topic_id}"), code=303)
+        connection = db()
+        with connection:
+            updated = connection.execute(
+                "UPDATE topics SET name = ?, minutes = ? WHERE id = ?", (name, minutes, topic_id)
+            )
+            if updated.rowcount == 0:
+                abort(404)
+        return redirect(url_for("index", _anchor=f"topic-{topic_id}"), code=303)
+
+    @app.post("/topics/<int:topic_id>/delete")
+    def delete_topic(topic_id):
+        connection = db()
+        with connection:
+            connection.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
+        return redirect(url_for("index", _anchor="topics"), code=303)
+
     return app
+
+
+def topic_fields() -> tuple[str, int]:
+    name = request.form.get("name", "").strip()
+    if not name:
+        raise ValueError("Введите название темы.")
+    try:
+        minutes = int(request.form.get("minutes", ""))
+    except ValueError:
+        minutes = 0
+    if not 1 <= minutes < 2**63:
+        raise ValueError("Укажите положительное целое число минут.")
+    return name, minutes
 
 
 if __name__ == "__main__":
