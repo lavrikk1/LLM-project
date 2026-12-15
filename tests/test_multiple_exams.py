@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 from unittest.mock import patch
@@ -54,7 +55,7 @@ class MultipleExamTests(unittest.TestCase):
             self.assertNotIn("Сочинение", maths)
 
     def test_legacy_exam_topics_progress_and_skip_survive_migration(self):
-        with sqlite3.connect(self.database) as database:
+        with closing(sqlite3.connect(self.database)) as database, database:
             database.executescript(
                 """
                 CREATE TABLE exam (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT, exam_date TEXT, daily_minutes INTEGER);
@@ -86,7 +87,7 @@ class MultipleExamTests(unittest.TestCase):
             self.assertEqual(create_app(self.config).test_client().get("/exams/1").status_code, 200)
 
     def test_existing_plan_snapshot_survives_migration(self):
-        with sqlite3.connect(self.database) as database:
+        with closing(sqlite3.connect(self.database)) as database, database:
             database.executescript(
                 """
                 CREATE TABLE exam (id INTEGER PRIMARY KEY, name TEXT, exam_date TEXT, daily_minutes INTEGER);
