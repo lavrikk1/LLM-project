@@ -66,7 +66,7 @@ class PlannerTests(unittest.TestCase):
         with patch("app.date", wraps=date) as clock:
             clock.today.return_value = date(2027, 1, 12)
             self.save_exam()
-            self.add_topic("Матрицы", "40")
+            self.add_topic("Матрицы", "20")
             self.add_topic("Определители", "40")
 
             response = self.client.post(
