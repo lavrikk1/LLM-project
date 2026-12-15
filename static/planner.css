@@ -128,7 +128,12 @@ button:hover { background: var(--green-hover); }
 .topic details[open] summary::before { transform: rotate(45deg); }
 .topic-name { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
 .duration { color: var(--muted); font-size: .88rem; text-wrap: nowrap; }
-.topic-edit { grid-column: 1 / -1; padding: 3px 0 10px; }
+.topic-edit {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 130px);
+  padding: 3px 0 10px;
+}
+.topic-edit button { grid-column: 1 / -1; justify-self: start; }
 .topic details:not([open]) ~ .topic-edit { display: none; }
 .button-quiet { background: transparent; color: var(--green); }
 .button-quiet:hover { background: var(--soft-green); }
