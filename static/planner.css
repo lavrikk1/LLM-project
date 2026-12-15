@@ -207,3 +207,28 @@ button:hover { background: var(--green-hover); }
   .topic-actions { display: grid; }
   .topic-actions button { min-height: 36px; }
 }
+
+.exam-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.exam-switcher a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 12px;
+  color: var(--green);
+  overflow-wrap: anywhere;
+}
+.exam-switcher a[aria-current="page"] {
+  border-radius: 8px;
+  background: var(--soft-green);
+  text-decoration: none;
+  font-weight: 650;
+}
+.add-exam { margin-bottom: 16px; }
+.add-exam summary { color: var(--green); font-weight: 650; cursor: pointer; }
+.add-exam form { margin-top: 16px; }

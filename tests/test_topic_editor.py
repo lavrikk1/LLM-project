@@ -40,5 +40,5 @@ class TopicEditorTests(unittest.TestCase):
 
         parser = EditorStructure()
         parser.feed(page)
-        self.assertEqual(parser.editor, (False, "topic-editor-1", "/topics/1/edit"))
+        self.assertEqual(parser.editor, (False, "topic-editor-1", "/exams/1/topics/1/edit"))
         self.assertIn('aria-controls="topic-editor-1"', page)

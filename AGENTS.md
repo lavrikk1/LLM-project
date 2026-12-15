@@ -4,7 +4,8 @@
 
 ## Структура
 
-- app.py — HTTP-маршруты, валидация и работа с SQLite.
+- app.py — HTTP-маршруты, валидация и запросы SQLite.
+- database.py — схема SQLite и миграция старых баз.
 - schedule.py — расчёт расписания без зависимости от Flask.
 - templates/ и static/ — серверные шаблоны и стили.
 - specs/ — спецификации по одной на фичу.
@@ -15,7 +16,7 @@
 - Установка зависимостей: python -m pip install -r requirements.txt
 - Локальный запуск: python app.py
 - Тесты: python -m unittest discover -s tests -v
-- Покрытие после установки coverage: python -m coverage run --branch --source=app,schedule -m unittest discover -s tests -v, затем python -m coverage report
+- Покрытие после установки coverage: python -m coverage run --branch --source=app,database,schedule -m unittest discover -s tests -v, затем python -m coverage report
 
 ## SDD, TDD и ревью
 

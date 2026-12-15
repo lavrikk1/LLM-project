@@ -1,8 +1,8 @@
 {% macro csrf_field() -%}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {%- endmacro %}
-{% macro progress_button(topic, completed=false) -%}
-  <form method="post" action="{{ url_for('update_progress', topic_id=topic.id) }}">
+{% macro progress_button(topic, exam_id, completed=false) -%}
+  <form method="post" action="{{ url_for('update_progress', exam_id=exam_id, topic_id=topic.id) }}">
     {{ csrf_field() }}
     <input type="hidden" name="completed" value="{{ '0' if completed else '1' }}">
     <button class="button-quiet button-compact" type="submit"
@@ -34,9 +34,26 @@
       <p class="notice notice-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
     {% endfor %}
 
+    <nav class="exam-switcher" aria-label="Экзамены">
+      {% for item in exams %}
+        <a href="{{ url_for('index', exam_id=item.id) }}"{% if item.id == exam_id %} aria-current="page"{% endif %}>{{ item.name or 'Экзамен без названия' }}</a>
+      {% endfor %}
+    </nav>
+
+    <details class="card add-exam">
+      <summary>Добавить экзамен</summary>
+      <form method="post" action="{{ url_for('add_exam', exam_id=exam_id) }}" class="settings-form">
+        {{ csrf_field() }}
+        <label>Название нового экзамена<input name="name" required></label>
+        <label>Дата нового экзамена<input type="date" name="exam_date" required></label>
+        <label>Минут в день<input type="number" name="daily_minutes" min="1" max="1440" step="1" required></label>
+        <button type="submit">Создать</button>
+      </form>
+    </details>
+
     <section class="card" aria-labelledby="exam-title">
       <h2 id="exam-title">Настройки экзамена</h2>
-      <form method="post" action="{{ url_for('save_exam') }}" class="settings-form">
+      <form method="post" action="{{ url_for('save_exam', exam_id=exam_id) }}" class="settings-form">
         {{ csrf_field() }}
         <label>Название
           <input name="name" value="{{ exam.name if exam else '' }}" placeholder="Например, линейная алгебра" required>
@@ -58,7 +75,7 @@
             <span class="progress-label">Изучено {{ completed_count }} из {{ topics|length }}</span>
           {% endif %}
         </div>
-        <form method="post" action="{{ url_for('add_topic') }}" class="topic-form">
+        <form method="post" action="{{ url_for('add_topic', exam_id=exam_id) }}" class="topic-form">
           {{ csrf_field() }}
           <label>Название темы
             <input name="name" placeholder="Например, собственные значения" required>
@@ -79,13 +96,13 @@
                   </summary>
                 </details>
                 <div class="topic-actions">
-                  {{ progress_button(topic, topic.completed) }}
-                  <form method="post" action="{{ url_for('delete_topic', topic_id=topic.id) }}">
+                  {{ progress_button(topic, exam_id, topic.completed) }}
+                  <form method="post" action="{{ url_for('delete_topic', exam_id=exam_id, topic_id=topic.id) }}">
                     {{ csrf_field() }}
                     <button class="button-quiet button-danger button-compact" type="submit" aria-label="Удалить тему {{ topic.name }}">Удалить</button>
                   </form>
                 </div>
-                <form method="post" action="{{ url_for('edit_topic', topic_id=topic.id) }}" class="topic-form topic-edit" id="topic-editor-{{ topic.id }}">
+                <form method="post" action="{{ url_for('edit_topic', exam_id=exam_id, topic_id=topic.id) }}" class="topic-form topic-edit" id="topic-editor-{{ topic.id }}">
                   {{ csrf_field() }}
                   <label>Название темы<input name="name" value="{{ topic.name }}" required></label>
                   <label>Минут на тему<input type="number" name="minutes" min="1" step="1" value="{{ topic.minutes }}" required></label>
@@ -103,7 +120,7 @@
         <div class="section-header">
           <h2 id="schedule-title">Расписание</h2>
           {% if can_skip_today and (skipped_today or (days and days[0].date == today)) %}
-            <form method="post" action="{{ url_for('update_today') }}">
+            <form method="post" action="{{ url_for('update_today', exam_id=exam_id) }}">
               {{ csrf_field() }}
               <input type="hidden" name="day" value="{{ today.isoformat() }}">
               <input type="hidden" name="skip" value="{{ '0' if skipped_today else '1' }}">
@@ -135,7 +152,7 @@
                     <li>
                       <span class="schedule-topic">{{ topic.name }}</span>
                       <span class="duration">{{ topic.minutes }} мин</span>
-                      {{ progress_button(topic) }}
+                      {{ progress_button(topic, exam_id) }}
                     </li>
                   {% endfor %}
                 </ul>

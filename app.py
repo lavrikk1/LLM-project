@@ -8,33 +8,12 @@ from pathlib import Path
 from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
+from database import initialize_database
 from schedule import StudyDay, Topic, build_schedule
 
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS exam (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-    exam_date TEXT NOT NULL,
-    daily_minutes INTEGER NOT NULL CHECK (daily_minutes BETWEEN 1 AND 1440)
-);
-CREATE TABLE IF NOT EXISTS topics (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-    minutes INTEGER NOT NULL CHECK (minutes > 0)
-);
-CREATE TABLE IF NOT EXISTS completed_topics (
-    topic_id INTEGER PRIMARY KEY REFERENCES topics(id) ON DELETE CASCADE
-);
-CREATE TABLE IF NOT EXISTS plan_snapshot (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    plan_date TEXT NOT NULL,
-    assignments TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS skipped_days (
-    study_date TEXT PRIMARY KEY
-);
-"""
+TOPIC_ID = "<int(min=1,max=9223372036854775807):topic_id>"
+EXAM_ID = "<int(min=1,max=9223372036854775807):exam_id>"
 
 
 def create_app(test_config=None):
@@ -63,30 +42,27 @@ def create_app(test_config=None):
 
     Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
     with app.app_context():
-        db().executescript(SCHEMA)
+        initialize_database(db())
 
     @app.get("/")
-    def index():
-        exam = db().execute("SELECT * FROM exam WHERE id = 1").fetchone()
-        rows = db().execute(
-            """
-            SELECT topics.*, completed_topics.topic_id IS NOT NULL AS completed
-            FROM topics LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
-            ORDER BY topics.id
-            """
-        ).fetchall()
-        pending = [Topic(row["id"], row["name"], row["minutes"]) for row in rows if not row["completed"]]
+    @app.get(f"/exams/{EXAM_ID}")
+    def index(exam_id=1):
+        connection = db()
+        active_exam = find_exam(connection, exam_id)
+        exams = connection.execute("SELECT id, name FROM exams ORDER BY id").fetchall()
+        rows = exam_topics(connection, exam_id)
         today = date.today()
-        skipped_today = db().execute(
-            "SELECT 1 FROM skipped_days WHERE study_date = ?", (today.isoformat(),)
-        ).fetchone() is not None
-
-        days, unscheduled = [], []
-        if exam:
-            days, unscheduled = dated_plan(db(), exam, today, skipped_today, pending)
+        exam = active_exam if active_exam["exam_date"] else None
+        skipped_today = was_skipped(connection, exam_id, today)
+        pending = pending_topics(rows)
+        days, unscheduled = (
+            dated_plan(connection, exam, today, skipped_today, pending) if exam else ([], [])
+        )
         return render_template(
             "index.html",
             exam=exam,
+            exam_id=exam_id,
+            exams=exams,
             topics=rows,
             completed_count=len(rows) - len(pending),
             today=today,
@@ -97,147 +73,199 @@ def create_app(test_config=None):
         )
 
     @app.post("/exam")
-    def save_exam():
-        name = request.form.get("name", "").strip()
-        if not name:
-            flash("Введите название экзамена.", "error")
-            return redirect(url_for("index"), code=303)
-        try:
-            raw_date = request.form.get("exam_date", "")
-            exam_date = date.fromisoformat(raw_date).isoformat()
-            if raw_date != exam_date:
-                raise ValueError("Expected YYYY-MM-DD")
-        except ValueError:
-            flash("Укажите дату экзамена.", "error")
-            return redirect(url_for("index"), code=303)
-        try:
-            daily_minutes = int(request.form.get("daily_minutes", ""))
-        except ValueError:
-            daily_minutes = 0
-        if not 1 <= daily_minutes <= 1440:
-            flash("Дневной лимит должен составлять от 1 до 1440 минут.", "error")
-            return redirect(url_for("index"), code=303)
-
+    @app.post(f"/exams/{EXAM_ID}/settings")
+    def save_exam(exam_id=1):
         connection = db()
+        find_exam(connection, exam_id)
+        try:
+            fields = exam_fields()
+        except ValueError as error:
+            flash(str(error), "error")
+            return back_to_exam(exam_id)
+
         with connection:
             connection.execute(
-                """
-                INSERT INTO exam (id, name, exam_date, daily_minutes) VALUES (1, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    name = excluded.name,
-                    exam_date = excluded.exam_date,
-                    daily_minutes = excluded.daily_minutes
-                """,
-                (name, exam_date, daily_minutes),
+                "UPDATE exams SET name = ?, exam_date = ?, daily_minutes = ? WHERE id = ?",
+                (*fields, exam_id),
             )
-            clear_plan(connection)
+            clear_plan(connection, exam_id)
         flash("Настройки экзамена сохранены.", "success")
-        return redirect(url_for("index"), code=303)
+        return back_to_exam(exam_id)
+
+    @app.post("/exams")
+    @app.post(f"/exams/{EXAM_ID}/new")
+    def add_exam(exam_id=1):
+        connection = db()
+        find_exam(connection, exam_id)
+        try:
+            fields = exam_fields()
+        except ValueError as error:
+            flash(str(error), "error")
+            return back_to_exam(exam_id)
+        with connection:
+            result = connection.execute(
+                "INSERT INTO exams (name, exam_date, daily_minutes) VALUES (?, ?, ?)", fields
+            )
+        return back_to_exam(result.lastrowid)
 
     @app.post("/topics")
-    def add_topic():
+    @app.post(f"/exams/{EXAM_ID}/topics")
+    def add_topic(exam_id=1):
+        connection = db()
+        find_exam(connection, exam_id)
         try:
             name, minutes = topic_fields()
         except ValueError as error:
             flash(str(error), "error")
-            return redirect(url_for("index"), code=303)
-        connection = db()
+            return back_to_exam(exam_id)
         with connection:
-            connection.execute("INSERT INTO topics (name, minutes) VALUES (?, ?)", (name, minutes))
-            clear_plan(connection)
-        return redirect(url_for("index", _anchor="topics"), code=303)
+            connection.execute(
+                "INSERT INTO topics (name, minutes, exam_id) VALUES (?, ?, ?)", (name, minutes, exam_id)
+            )
+            clear_plan(connection, exam_id)
+        return back_to_exam(exam_id, "topics")
 
-    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/edit")
-    def edit_topic(topic_id):
+    @app.post(f"/topics/{TOPIC_ID}/edit")
+    @app.post(f"/exams/{EXAM_ID}/topics/{TOPIC_ID}/edit")
+    def edit_topic(topic_id, exam_id=1):
+        connection = db()
+        find_topic(connection, exam_id, topic_id)
         try:
             name, minutes = topic_fields()
         except ValueError as error:
             flash(str(error), "error")
-            return redirect(url_for("index"), code=303)
-        connection = db()
+            return back_to_exam(exam_id)
         with connection:
             updated = connection.execute(
-                "UPDATE topics SET name = ?, minutes = ? WHERE id = ?", (name, minutes, topic_id)
+                "UPDATE topics SET name = ?, minutes = ? WHERE id = ? AND exam_id = ?",
+                (name, minutes, topic_id, exam_id),
             )
             if updated.rowcount == 0:
                 abort(404)
-            clear_plan(connection)
-        return redirect(url_for("index", _anchor=f"topic-{topic_id}"), code=303)
+            clear_plan(connection, exam_id)
+        return back_to_exam(exam_id, f"topic-{topic_id}")
 
-    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/delete")
-    def delete_topic(topic_id):
+    @app.post(f"/topics/{TOPIC_ID}/delete")
+    @app.post(f"/exams/{EXAM_ID}/topics/{TOPIC_ID}/delete")
+    def delete_topic(topic_id, exam_id=1):
         connection = db()
         with connection:
-            deleted = connection.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
-            if deleted.rowcount:
-                clear_plan(connection)
-        return redirect(url_for("index", _anchor="topics"), code=303)
+            deleted = connection.execute(
+                "DELETE FROM topics WHERE id = ? AND exam_id = ?", (topic_id, exam_id)
+            )
+            if deleted.rowcount == 0:
+                abort(404)
+            clear_plan(connection, exam_id)
+        return back_to_exam(exam_id, "topics")
 
-    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/progress")
-    def update_progress(topic_id):
+    @app.post(f"/topics/{TOPIC_ID}/progress")
+    @app.post(f"/exams/{EXAM_ID}/topics/{TOPIC_ID}/progress")
+    def update_progress(topic_id, exam_id=1):
         completed = request.form.get("completed")
         if completed not in {"0", "1"}:
             abort(400)
         connection = db()
         with connection:
             connection.execute("BEGIN IMMEDIATE")
+            find_topic(connection, exam_id, topic_id)
             if completed == "1":
-                remember_plan(connection, date.today(), topic_id)
+                remember_plan(connection, find_exam(connection, exam_id), date.today(), topic_id)
                 connection.execute(
-                    """
-                    INSERT INTO completed_topics (topic_id)
-                    SELECT id FROM topics WHERE id = ?
-                    ON CONFLICT(topic_id) DO NOTHING
-                    """,
+                    "INSERT INTO completed_topics (topic_id) VALUES (?) ON CONFLICT(topic_id) DO NOTHING",
                     (topic_id,),
                 )
             else:
                 restored = connection.execute("DELETE FROM completed_topics WHERE topic_id = ?", (topic_id,))
                 if restored.rowcount:
-                    clear_plan(connection)
-        return redirect(url_for("index", _anchor="schedule"), code=303)
+                    clear_plan(connection, exam_id)
+        return back_to_exam(exam_id, "schedule")
 
     @app.post("/schedule/today")
-    def update_today():
+    @app.post(f"/exams/{EXAM_ID}/schedule/today")
+    def update_today(exam_id=1):
+        connection = db()
         today = date.today()
         skip = request.form.get("skip")
         if skip not in {"0", "1"}:
             abort(400)
         if request.form.get("day") != today.isoformat():
             flash("Дата изменилась. План обновлён на текущий день.", "error")
-            return redirect(url_for("index"), code=303)
+            return back_to_exam(exam_id)
 
-        connection = db()
         with connection:
             connection.execute("BEGIN IMMEDIATE")
+            exam = find_exam(connection, exam_id)
             if skip == "1":
-                exam = connection.execute("SELECT * FROM exam WHERE id = 1").fetchone()
-                pending = read_pending_topics(connection)
-                days, _ = dated_plan(connection, exam, today, False, pending) if exam else ([], [])
+                pending = pending_topics(exam_topics(connection, exam_id))
+                days, _ = dated_plan(connection, exam, today, False, pending) if exam["exam_date"] else ([], [])
                 if not days or days[0].date != today:
-                    return redirect(url_for("index", _anchor="schedule"), code=303)
+                    return back_to_exam(exam_id, "schedule")
                 changed = connection.execute(
-                    "INSERT INTO skipped_days (study_date) VALUES (?) ON CONFLICT(study_date) DO NOTHING",
-                    (today.isoformat(),),
+                    "INSERT INTO skipped_days (exam_id, study_date) VALUES (?, ?) "
+                    "ON CONFLICT(exam_id, study_date) DO NOTHING",
+                    (exam_id, today.isoformat()),
                 )
             else:
                 changed = connection.execute(
-                    "DELETE FROM skipped_days WHERE study_date = ?", (today.isoformat(),)
+                    "DELETE FROM skipped_days WHERE exam_id = ? AND study_date = ?",
+                    (exam_id, today.isoformat()),
                 )
             if changed.rowcount:
-                clear_plan(connection)
-        return redirect(url_for("index", _anchor="schedule"), code=303)
+                clear_plan(connection, exam_id)
+        return back_to_exam(exam_id, "schedule")
 
     return app
 
 
-def clear_plan(connection):
-    connection.execute("DELETE FROM plan_snapshot")
+def back_to_exam(exam_id, anchor=None):
+    return redirect(url_for("index", exam_id=exam_id, _anchor=anchor), code=303)
+
+
+def find_exam(connection, exam_id):
+    exam = connection.execute("SELECT * FROM exams WHERE id = ?", (exam_id,)).fetchone()
+    if exam is None:
+        abort(404)
+    return exam
+
+
+def find_topic(connection, exam_id, topic_id):
+    topic = connection.execute(
+        "SELECT 1 FROM topics WHERE id = ? AND exam_id = ?", (topic_id, exam_id)
+    ).fetchone()
+    if topic is None:
+        abort(404)
+
+
+def exam_topics(connection, exam_id):
+    return connection.execute(
+        """
+        SELECT topics.id, topics.name, topics.minutes, completed_topics.topic_id IS NOT NULL AS completed
+        FROM topics LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
+        WHERE topics.exam_id = ?
+        ORDER BY topics.id
+        """,
+        (exam_id,),
+    ).fetchall()
+
+
+def pending_topics(rows):
+    return [Topic(row["id"], row["name"], row["minutes"]) for row in rows if not row["completed"]]
+
+
+def was_skipped(connection, exam_id, today):
+    return connection.execute(
+        "SELECT 1 FROM skipped_days WHERE exam_id = ? AND study_date = ?", (exam_id, today.isoformat())
+    ).fetchone() is not None
+
+
+def clear_plan(connection, exam_id):
+    connection.execute("DELETE FROM plan_snapshot WHERE exam_id = ?", (exam_id,))
 
 
 def dated_plan(connection, exam, today, skipped, pending):
     snapshot = connection.execute(
-        "SELECT assignments FROM plan_snapshot WHERE plan_date = ?", (today.isoformat(),)
+        "SELECT assignments FROM plan_snapshot WHERE exam_id = ? AND plan_date = ?",
+        (exam["id"], today.isoformat()),
     ).fetchone()
     if snapshot:
         by_id = {topic.id: topic for topic in pending}
@@ -253,39 +281,42 @@ def dated_plan(connection, exam, today, skipped, pending):
     return build_schedule(pending, start, exam_date, exam["daily_minutes"])
 
 
-def read_pending_topics(connection):
-    return [
-        Topic(**row)
-        for row in connection.execute(
-            """
-            SELECT topics.id, topics.name, topics.minutes FROM topics
-            LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
-            WHERE completed_topics.topic_id IS NULL ORDER BY topics.id
-            """
-        )
-    ]
-
-
-def remember_plan(connection, today, topic_id):
+def remember_plan(connection, exam, today, topic_id):
+    exam_id = exam["id"]
     existing = connection.execute(
-        "SELECT 1 FROM plan_snapshot WHERE plan_date = ?", (today.isoformat(),)
+        "SELECT 1 FROM plan_snapshot WHERE exam_id = ? AND plan_date = ?", (exam_id, today.isoformat())
     ).fetchone()
-    exam = connection.execute("SELECT * FROM exam WHERE id = 1").fetchone()
-    if existing or not exam:
+    if existing or not exam["exam_date"]:
         return
-
-    pending = read_pending_topics(connection)
+    pending = pending_topics(exam_topics(connection, exam_id))
     if all(topic.id != topic_id for topic in pending):
         return
-    skipped = connection.execute(
-        "SELECT 1 FROM skipped_days WHERE study_date = ?", (today.isoformat(),)
-    ).fetchone()
-    days, _ = dated_plan(connection, exam, today, skipped, pending)
+    days, _ = dated_plan(connection, exam, today, was_skipped(connection, exam_id, today), pending)
     assignments = [[day.date.isoformat(), [topic.id for topic in day.topics]] for day in days]
     connection.execute(
-        "INSERT OR REPLACE INTO plan_snapshot (id, plan_date, assignments) VALUES (1, ?, ?)",
-        (today.isoformat(), json.dumps(assignments)),
+        "INSERT OR REPLACE INTO plan_snapshot (exam_id, plan_date, assignments) VALUES (?, ?, ?)",
+        (exam_id, today.isoformat(), json.dumps(assignments)),
     )
+
+
+def exam_fields():
+    name = request.form.get("name", "").strip()
+    if not name:
+        raise ValueError("Введите название экзамена.")
+    raw_date = request.form.get("exam_date", "")
+    try:
+        exam_date = date.fromisoformat(raw_date).isoformat()
+        if raw_date != exam_date:
+            raise ValueError("Expected YYYY-MM-DD")
+    except ValueError:
+        raise ValueError("Укажите дату экзамена.") from None
+    try:
+        daily_minutes = int(request.form.get("daily_minutes", ""))
+    except ValueError:
+        daily_minutes = 0
+    if not 1 <= daily_minutes <= 1440:
+        raise ValueError("Дневной лимит должен составлять от 1 до 1440 минут.")
+    return name, exam_date, daily_minutes
 
 
 def topic_fields() -> tuple[str, int]:
