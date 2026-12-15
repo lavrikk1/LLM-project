@@ -37,3 +37,19 @@ class PlannerTests(unittest.TestCase):
         page = self.save_exam("0")
         self.assertIn("Дневной лимит должен составлять от 1 до 1440 минут.", page)
         self.assertIn('value="60"', page)
+
+    def test_invalid_exam_fields_preserve_saved_settings(self):
+        self.save_exam()
+        fields = {"name": "Алгебра", "exam_date": "2027-01-15", "daily_minutes": "60"}
+        cases = [
+            ({"name": " "}, "Введите название экзамена."),
+            ({"exam_date": "2027-W02-6"}, "Укажите дату экзамена."),
+            ({"exam_date": "2027-02-29"}, "Укажите дату экзамена."),
+            ({"daily_minutes": "60.5"}, "Дневной лимит должен составлять"),
+        ]
+        for change, message in cases:
+            with self.subTest(change=change):
+                page = self.client.post("/exam", data=fields | change, follow_redirects=True)
+                self.assertIn(message, page.get_data(as_text=True))
+                for value in fields.values():
+                    self.assertIn(f'value="{value}"', page.get_data(as_text=True))

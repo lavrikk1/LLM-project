@@ -57,7 +57,10 @@ def create_app(test_config=None):
             flash("Введите название экзамена.", "error")
             return redirect(url_for("index"), code=303)
         try:
-            exam_date = date.fromisoformat(request.form.get("exam_date", "")).isoformat()
+            raw_date = request.form.get("exam_date", "")
+            exam_date = date.fromisoformat(raw_date).isoformat()
+            if raw_date != exam_date:
+                raise ValueError("Expected YYYY-MM-DD")
         except ValueError:
             flash("Укажите дату экзамена.", "error")
             return redirect(url_for("index"), code=303)
