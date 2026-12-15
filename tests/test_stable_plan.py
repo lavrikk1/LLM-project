@@ -33,3 +33,22 @@ class StablePlanTests(unittest.TestCase):
                 page = restarted.get("/").get_data(as_text=True).split('id="schedule"', 1)[1]
                 self.assertNotIn('datetime="2027-01-10"', page)
                 self.assertIn('datetime="2027-01-11"', page)
+
+    def test_stale_skip_does_not_skip_an_empty_today_with_work_tomorrow(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = {
+                "TESTING": True,
+                "DATABASE": str(Path(directory) / "test.sqlite3"),
+                "WTF_CSRF_ENABLED": False,
+            }
+            client = create_app(config).test_client()
+            with patch("app.date", wraps=date) as clock:
+                clock.today.return_value = date(2027, 1, 10)
+                client.post("/exam", data={"name": "Алгебра", "exam_date": "2027-01-14", "daily_minutes": "60"})
+                client.post("/topics", data={"name": "Первая тема", "minutes": "60"})
+                client.post("/topics", data={"name": "Вторая тема", "minutes": "60"})
+                client.post("/topics/1/progress", data={"completed": "1"})
+                client.post("/schedule/today", data={"skip": "1", "day": "2027-01-10"})
+                schedule = client.get("/").get_data(as_text=True).split('id="schedule"', 1)[1]
+                self.assertIn('datetime="2027-01-11"', schedule)
+                self.assertNotIn("Сегодня пропущено.", schedule)

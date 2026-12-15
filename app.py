@@ -199,32 +199,31 @@ def create_app(test_config=None):
 
     @app.post("/schedule/today")
     def update_today():
-        today = date.today().isoformat()
+        today = date.today()
         skip = request.form.get("skip")
         if skip not in {"0", "1"}:
             abort(400)
-        if request.form.get("day") != today:
+        if request.form.get("day") != today.isoformat():
             flash("Дата изменилась. План обновлён на текущий день.", "error")
             return redirect(url_for("index"), code=303)
 
         connection = db()
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             if skip == "1":
+                exam = connection.execute("SELECT * FROM exam WHERE id = 1").fetchone()
+                pending = read_pending_topics(connection)
+                days, _ = dated_plan(connection, exam, today, False, pending) if exam else ([], [])
+                if not days or days[0].date != today:
+                    return redirect(url_for("index", _anchor="schedule"), code=303)
                 changed = connection.execute(
-                    """
-                    INSERT INTO skipped_days (study_date)
-                    SELECT ? FROM exam WHERE id = 1 AND exam_date > ?
-                    AND EXISTS (
-                        SELECT 1 FROM topics
-                        LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
-                        WHERE completed_topics.topic_id IS NULL AND topics.minutes <= exam.daily_minutes
-                    )
-                    ON CONFLICT(study_date) DO NOTHING
-                    """,
-                    (today, today),
+                    "INSERT INTO skipped_days (study_date) VALUES (?) ON CONFLICT(study_date) DO NOTHING",
+                    (today.isoformat(),),
                 )
             else:
-                changed = connection.execute("DELETE FROM skipped_days WHERE study_date = ?", (today,))
+                changed = connection.execute(
+                    "DELETE FROM skipped_days WHERE study_date = ?", (today.isoformat(),)
+                )
             if changed.rowcount:
                 clear_plan(connection)
         return redirect(url_for("index", _anchor="schedule"), code=303)
@@ -254,15 +253,8 @@ def dated_plan(connection, exam, today, skipped, pending):
     return build_schedule(pending, start, exam_date, exam["daily_minutes"])
 
 
-def remember_plan(connection, today, topic_id):
-    existing = connection.execute(
-        "SELECT 1 FROM plan_snapshot WHERE plan_date = ?", (today.isoformat(),)
-    ).fetchone()
-    exam = connection.execute("SELECT * FROM exam WHERE id = 1").fetchone()
-    if existing or not exam:
-        return
-
-    pending = [
+def read_pending_topics(connection):
+    return [
         Topic(**row)
         for row in connection.execute(
             """
@@ -272,6 +264,17 @@ def remember_plan(connection, today, topic_id):
             """
         )
     ]
+
+
+def remember_plan(connection, today, topic_id):
+    existing = connection.execute(
+        "SELECT 1 FROM plan_snapshot WHERE plan_date = ?", (today.isoformat(),)
+    ).fetchone()
+    exam = connection.execute("SELECT * FROM exam WHERE id = 1").fetchone()
+    if existing or not exam:
+        return
+
+    pending = read_pending_topics(connection)
     if all(topic.id != topic_id for topic in pending):
         return
     skipped = connection.execute(
