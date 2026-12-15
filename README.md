@@ -67,12 +67,22 @@ py -3 -m venv .venv
 python -m unittest discover -s tests -v
 ```
 
-Чтобы измерить покрытие кода планировщика с учётом ветвлений, установите coverage и выполните:
+### Покрытие кода с учётом ветвлений
 
-    python -m pip install coverage
-    python -m coverage run --branch --source=app,database,schedule -m unittest discover -s tests -v
-    python -m coverage report -m
+**Windows (Git Bash или PowerShell)**
 
-В Windows в командах для покрытия используйте `./.venv/Scripts/python.exe` вместо `python`.
+```bash
+./.venv/Scripts/python.exe -m pip install -r requirements.txt coverage
+./.venv/Scripts/python.exe -m coverage run --branch '--source=app,database,schedule' -m unittest discover -s tests -v
+./.venv/Scripts/python.exe -m coverage report -m
+```
+
+**macOS и Linux** (с активированным `.venv`)
+
+```bash
+python -m pip install coverage
+python -m coverage run --branch --source=app,database,schedule -m unittest discover -s tests -v
+python -m coverage report -m
+```
 
 Правила работы с фичами, тестами и ревью описаны в [AGENTS.md](AGENTS.md).
