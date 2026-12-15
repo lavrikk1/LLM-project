@@ -1,7 +1,7 @@
 import os
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS topics (
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     minutes INTEGER NOT NULL CHECK (minutes > 0)
 );
+CREATE TABLE IF NOT EXISTS completed_topics (
+    topic_id INTEGER PRIMARY KEY REFERENCES topics(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS skipped_days (
+    study_date TEXT PRIMARY KEY
+);
 """
 
 
@@ -41,6 +47,7 @@ def create_app(test_config=None):
         if "db" not in g:
             g.db = sqlite3.connect(app.config["DATABASE"])
             g.db.row_factory = sqlite3.Row
+            g.db.execute("PRAGMA foreign_keys = ON")
         return g.db
 
     @app.teardown_appcontext
@@ -55,15 +62,34 @@ def create_app(test_config=None):
     @app.get("/")
     def index():
         exam = db().execute("SELECT * FROM exam WHERE id = 1").fetchone()
-        topics = [Topic(**row) for row in db().execute("SELECT * FROM topics ORDER BY id")]
+        rows = db().execute(
+            """
+            SELECT topics.*, completed_topics.topic_id IS NOT NULL AS completed
+            FROM topics LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
+            ORDER BY topics.id
+            """
+        ).fetchall()
+        pending = [Topic(row["id"], row["name"], row["minutes"]) for row in rows if not row["completed"]]
         today = date.today()
-        days, unscheduled = (
-            build_schedule(topics, today, date.fromisoformat(exam["exam_date"]), exam["daily_minutes"])
-            if exam
-            else ([], [])
-        )
+        skipped_today = db().execute(
+            "SELECT 1 FROM skipped_days WHERE study_date = ?", (today.isoformat(),)
+        ).fetchone() is not None
+
+        days, unscheduled = [], []
+        if exam:
+            exam_date = date.fromisoformat(exam["exam_date"])
+            start = today + timedelta(days=1) if skipped_today and today < exam_date else today
+            days, unscheduled = build_schedule(pending, start, exam_date, exam["daily_minutes"])
         return render_template(
-            "index.html", exam=exam, topics=topics, today=today, days=days, unscheduled=unscheduled
+            "index.html",
+            exam=exam,
+            topics=rows,
+            completed_count=len(rows) - len(pending),
+            today=today,
+            can_skip_today=bool(exam and today.isoformat() < exam["exam_date"]),
+            skipped_today=skipped_today,
+            days=days,
+            unscheduled=unscheduled,
         )
 
     @app.post("/exam")
@@ -106,7 +132,7 @@ def create_app(test_config=None):
             name, minutes = topic_fields()
         except ValueError as error:
             flash(str(error), "error")
-            return redirect(url_for("index", _anchor="topics"), code=303)
+            return redirect(url_for("index"), code=303)
         connection = db()
         with connection:
             connection.execute("INSERT INTO topics (name, minutes) VALUES (?, ?)", (name, minutes))
@@ -118,7 +144,7 @@ def create_app(test_config=None):
             name, minutes = topic_fields()
         except ValueError as error:
             flash(str(error), "error")
-            return redirect(url_for("index", _anchor=f"topic-{topic_id}"), code=303)
+            return redirect(url_for("index"), code=303)
         connection = db()
         with connection:
             updated = connection.execute(
@@ -134,6 +160,51 @@ def create_app(test_config=None):
         with connection:
             connection.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
         return redirect(url_for("index", _anchor="topics"), code=303)
+
+    @app.post("/topics/<int:topic_id>/progress")
+    def update_progress(topic_id):
+        completed = request.form.get("completed")
+        if completed not in {"0", "1"}:
+            abort(400)
+        connection = db()
+        with connection:
+            if completed == "1":
+                connection.execute(
+                    """
+                    INSERT INTO completed_topics (topic_id)
+                    SELECT id FROM topics WHERE id = ?
+                    ON CONFLICT(topic_id) DO NOTHING
+                    """,
+                    (topic_id,),
+                )
+            else:
+                connection.execute("DELETE FROM completed_topics WHERE topic_id = ?", (topic_id,))
+        return redirect(url_for("index", _anchor="schedule"), code=303)
+
+    @app.post("/schedule/today")
+    def update_today():
+        today = date.today().isoformat()
+        skip = request.form.get("skip")
+        if skip not in {"0", "1"}:
+            abort(400)
+        if request.form.get("day") != today:
+            flash("Дата изменилась. План обновлён на текущий день.", "error")
+            return redirect(url_for("index"), code=303)
+
+        connection = db()
+        with connection:
+            if skip == "1":
+                connection.execute(
+                    """
+                    INSERT INTO skipped_days (study_date)
+                    SELECT ? FROM exam WHERE id = 1 AND exam_date > ?
+                    ON CONFLICT(study_date) DO NOTHING
+                    """,
+                    (today, today),
+                )
+            else:
+                connection.execute("DELETE FROM skipped_days WHERE study_date = ?", (today,))
+        return redirect(url_for("index", _anchor="schedule"), code=303)
 
     return app
 

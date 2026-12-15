@@ -1,6 +1,8 @@
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 from app import create_app
 
@@ -59,3 +61,65 @@ class PlannerTests(unittest.TestCase):
         page = self.add_topic("  ", "40")
         self.assertIn("Введите название темы.", page)
         self.assertIn("Тем пока нет.", page)
+
+    def test_completed_topic_stays_out_of_plan_and_skipped_work_moves(self):
+        with patch("app.date", wraps=date) as clock:
+            clock.today.return_value = date(2027, 1, 12)
+            self.save_exam()
+            self.add_topic("Матрицы", "40")
+            self.add_topic("Определители", "40")
+
+            response = self.client.post(
+                "/topics/1/progress", data={"completed": "1"}, follow_redirects=True
+            )
+            page = response.get_data(as_text=True)
+            self.assertIn("Изучено 1 из 2", page)
+            schedule = page.split('id="schedule"', 1)[1]
+            self.assertNotIn("Матрицы", schedule)
+            self.assertIn("Определители", schedule)
+            self.assertIn('datetime="2027-01-12"', schedule)
+
+            response = self.client.post(
+                "/schedule/today", data={"skip": "1", "day": "2027-01-12"}, follow_redirects=True
+            )
+            schedule = response.get_data(as_text=True).split('id="schedule"', 1)[1]
+            self.assertNotIn("Матрицы", schedule)
+            self.assertIn("Определители", schedule)
+            self.assertNotIn('datetime="2027-01-12"', schedule)
+            self.assertIn('datetime="2027-01-13"', schedule)
+
+            self.client.post("/schedule/today", data={"skip": "0", "day": "2027-01-12"})
+            schedule = self.client.get("/").get_data(as_text=True).split('id="schedule"', 1)[1]
+            self.assertIn('datetime="2027-01-12"', schedule)
+
+            clock.today.return_value = date(2027, 1, 13)
+            schedule = self.client.get("/").get_data(as_text=True).split('id="schedule"', 1)[1]
+            self.assertNotIn('datetime="2027-01-12"', schedule)
+            self.assertIn('datetime="2027-01-13"', schedule)
+            self.assertIn("Определители", schedule)
+
+            self.client.post("/topics/1/progress", data={"completed": "0"})
+            schedule = self.client.get("/").get_data(as_text=True).split('id="schedule"', 1)[1]
+            self.assertIn("Матрицы", schedule)
+
+    def test_skipping_last_study_day_moves_remaining_topic_to_unscheduled(self):
+        with patch("app.date", wraps=date) as clock:
+            clock.today.return_value = date(2027, 1, 14)
+            self.save_exam()
+            self.add_topic("Матрицы", "40")
+            page = self.client.post(
+                "/schedule/today", data={"skip": "1", "day": "2027-01-14"}, follow_redirects=True
+            ).get_data(as_text=True)
+            unscheduled = page.split("Не поместилось", 1)[1]
+            self.assertIn("Матрицы", unscheduled)
+
+    def test_stale_skip_does_not_skip_the_current_day(self):
+        with patch("app.date", wraps=date) as clock:
+            clock.today.return_value = date(2027, 1, 13)
+            self.save_exam()
+            self.add_topic("Матрицы", "40")
+            page = self.client.post(
+                "/schedule/today", data={"skip": "1", "day": "2027-01-12"}, follow_redirects=True
+            ).get_data(as_text=True)
+            self.assertIn("Дата изменилась.", page)
+            self.assertIn('datetime="2027-01-13"', page)
