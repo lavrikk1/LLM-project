@@ -1,0 +1,93 @@
+:root {
+  color-scheme: light;
+  font-family: "Inter", "Segoe UI", sans-serif;
+  color: #24281e;
+  background: #f3f2e9;
+  --muted: #555b4d;
+  --surface: #fffef9;
+  --border: #dedfd1;
+  --green: #35583e;
+  --green-hover: #284630;
+  --soft-green: #e8efe2;
+  --red: #943c32;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button, a, input { outline-offset: 3px; }
+:focus-visible { outline: 2px solid #597c53; }
+
+.shell {
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: clamp(36px, 7vw, 88px) 0 64px;
+}
+
+.page-header {
+  padding: 0 0 22px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.page-header h1 {
+  margin: 0;
+  font: 500 clamp(2.4rem, 6vw, 4.65rem)/1.02 Georgia, serif;
+  letter-spacing: -.045em;
+}
+.page-header p { color: var(--muted); margin: 14px 0 0; overflow-wrap: anywhere; }
+.page-header span { padding: 0 .35em; }
+
+.card {
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+}
+h2 { margin: 0 0 18px; font-size: 1.32rem; letter-spacing: -.025em; }
+p { line-height: 1.55; }
+label { display: grid; gap: 7px; color: var(--muted); font-size: .88rem; font-weight: 600; }
+input:not([type="hidden"]) {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 11px;
+  border: 1px solid #c8cbbb;
+  border-radius: 8px;
+  color: #24281e;
+  background: white;
+}
+button {
+  min-height: 44px;
+  padding: 8px 15px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--green);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: var(--green-hover); }
+
+.settings-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, .8fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--soft-green);
+  color: var(--green-hover);
+}
+.notice-error { background: #f8e9e3; color: var(--red); }
+
+@media (max-width: 700px) {
+  .shell { width: calc(100% - 32px); }
+  .settings-form { grid-template-columns: 1fr 1fr; }
+  .settings-form > label:first-of-type { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .settings-form { grid-template-columns: 1fr; }
+}
