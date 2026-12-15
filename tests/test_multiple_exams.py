@@ -29,6 +29,7 @@ class MultipleExamTests(unittest.TestCase):
             page = client.get("/exams/1").get_data(as_text=True)
             self.assertIn("20 / 60 мин", page)
             self.assertIn('href="/exams/2"', page)
+            client.post("/exams/1/topics", data={"name": "Уравнения", "minutes": "20"})
             client.post("/exams/1/topics/1/progress", data={"completed": "1"})
             client.post("/exams/1/schedule/today", data={"skip": "1", "day": "2027-01-10"})
             for action, data in [
@@ -46,7 +47,10 @@ class MultipleExamTests(unittest.TestCase):
             self.assertIn("Изучено 0 из 1", russian)
             maths = client.get("/exams/1").get_data(as_text=True)
             self.assertIn("Матрицы", maths)
-            self.assertIn("Изучено 1 из 1", maths)
+            self.assertIn("Изучено 1 из 2", maths)
+            self.assertIn("Сегодня пропущено.", maths)
+            self.assertIn('datetime="2027-01-11"', maths)
+            self.assertNotIn("Сегодня пропущено.", russian)
             self.assertNotIn("Сочинение", maths)
 
     def test_legacy_exam_topics_progress_and_skip_survive_migration(self):
