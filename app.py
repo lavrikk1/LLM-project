@@ -99,7 +99,10 @@ def create_app(test_config=None):
             flash("Введите название экзамена.", "error")
             return redirect(url_for("index"), code=303)
         try:
-            exam_date = date.fromisoformat(request.form.get("exam_date", "")).isoformat()
+            raw_date = request.form.get("exam_date", "")
+            exam_date = date.fromisoformat(raw_date).isoformat()
+            if raw_date != exam_date:
+                raise ValueError("Expected YYYY-MM-DD")
         except ValueError:
             flash("Укажите дату экзамена.", "error")
             return redirect(url_for("index"), code=303)
@@ -138,7 +141,7 @@ def create_app(test_config=None):
             connection.execute("INSERT INTO topics (name, minutes) VALUES (?, ?)", (name, minutes))
         return redirect(url_for("index", _anchor="topics"), code=303)
 
-    @app.post("/topics/<int:topic_id>/edit")
+    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/edit")
     def edit_topic(topic_id):
         try:
             name, minutes = topic_fields()
@@ -154,14 +157,14 @@ def create_app(test_config=None):
                 abort(404)
         return redirect(url_for("index", _anchor=f"topic-{topic_id}"), code=303)
 
-    @app.post("/topics/<int:topic_id>/delete")
+    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/delete")
     def delete_topic(topic_id):
         connection = db()
         with connection:
             connection.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
         return redirect(url_for("index", _anchor="topics"), code=303)
 
-    @app.post("/topics/<int:topic_id>/progress")
+    @app.post("/topics/<int(min=1,max=9223372036854775807):topic_id>/progress")
     def update_progress(topic_id):
         completed = request.form.get("completed")
         if completed not in {"0", "1"}:
@@ -198,6 +201,11 @@ def create_app(test_config=None):
                     """
                     INSERT INTO skipped_days (study_date)
                     SELECT ? FROM exam WHERE id = 1 AND exam_date > ?
+                    AND EXISTS (
+                        SELECT 1 FROM topics
+                        LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
+                        WHERE completed_topics.topic_id IS NULL AND topics.minutes <= exam.daily_minutes
+                    )
                     ON CONFLICT(study_date) DO NOTHING
                     """,
                     (today, today),
