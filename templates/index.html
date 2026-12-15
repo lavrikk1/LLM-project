@@ -14,7 +14,7 @@
     <header class="page-header">
       <h1>Подготовка к экзамену</h1>
       {% if exam %}
-        <p>{{ exam.name }} <span aria-hidden="true">·</span> <time datetime="{{ exam.exam_date }}">{{ exam.exam_date }}</time></p>
+        <p>{{ exam.name }} <span aria-hidden="true">·</span> <time datetime="{{ exam.exam_date }}">{{ exam.exam_date[8:10] }}.{{ exam.exam_date[5:7] }}.{{ exam.exam_date[:4] }}</time></p>
       {% else %}
         <p>Укажи дату экзамена и сколько времени можешь заниматься в день.</p>
       {% endif %}
@@ -40,45 +40,88 @@
         <button type="submit">Сохранить</button>
       </form>
     </section>
-    <section class="card" id="topics" aria-labelledby="topics-title">
-      <h2 id="topics-title">Темы</h2>
-      <form method="post" action="{{ url_for('add_topic') }}" class="topic-form">
-        {{ csrf_field() }}
-        <label>Название темы
-          <input name="name" placeholder="Например, собственные значения" required>
-        </label>
-        <label>Минут на тему
-          <input type="number" name="minutes" min="1" step="1" placeholder="40" required>
-        </label>
-        <button type="submit">Добавить</button>
-      </form>
-      {% if topics %}
-        <ul class="topic-list">
-          {% for topic in topics %}
-            <li class="topic" id="topic-{{ topic.id }}">
-              <details>
-                <summary>
-                  <span class="topic-name">{{ topic.name }}</span>
-                  <span class="duration">{{ topic.minutes }} мин</span>
-                </summary>
-                <form method="post" action="{{ url_for('edit_topic', topic_id=topic.id) }}" class="topic-form topic-edit">
+    <div class="workspace-grid">
+      <section class="card" id="topics" aria-labelledby="topics-title">
+        <h2 id="topics-title">Темы</h2>
+        <form method="post" action="{{ url_for('add_topic') }}" class="topic-form">
+          {{ csrf_field() }}
+          <label>Название темы
+            <input name="name" placeholder="Например, собственные значения" required>
+          </label>
+          <label>Минут на тему
+            <input type="number" name="minutes" min="1" step="1" placeholder="40" required>
+          </label>
+          <button type="submit">Добавить</button>
+        </form>
+        {% if topics %}
+          <ul class="topic-list">
+            {% for topic in topics %}
+              <li class="topic" id="topic-{{ topic.id }}">
+                <details>
+                  <summary>
+                    <span class="topic-name">{{ topic.name }}</span>
+                    <span class="duration">{{ topic.minutes }} мин</span>
+                  </summary>
+                  <form method="post" action="{{ url_for('edit_topic', topic_id=topic.id) }}" class="topic-form topic-edit">
+                    {{ csrf_field() }}
+                    <label>Название темы<input name="name" value="{{ topic.name }}" required></label>
+                    <label>Минут на тему<input type="number" name="minutes" min="1" step="1" value="{{ topic.minutes }}" required></label>
+                    <button type="submit">Сохранить</button>
+                  </form>
+                </details>
+                <form method="post" action="{{ url_for('delete_topic', topic_id=topic.id) }}">
                   {{ csrf_field() }}
-                  <label>Название темы<input name="name" value="{{ topic.name }}" required></label>
-                  <label>Минут на тему<input type="number" name="minutes" min="1" step="1" value="{{ topic.minutes }}" required></label>
-                  <button type="submit">Сохранить</button>
+                  <button class="button-quiet button-danger" type="submit" aria-label="Удалить тему {{ topic.name }}">Удалить</button>
                 </form>
-              </details>
-              <form method="post" action="{{ url_for('delete_topic', topic_id=topic.id) }}">
-                {{ csrf_field() }}
-                <button class="button-quiet button-danger" type="submit" aria-label="Удалить тему {{ topic.name }}">Удалить</button>
-              </form>
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <p class="empty">Тем пока нет.</p>
-      {% endif %}
-    </section>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty">Тем пока нет.</p>
+        {% endif %}
+      </section>
+
+      <section class="card" id="schedule" aria-labelledby="schedule-title">
+        <h2 id="schedule-title">Расписание</h2>
+        {% if not exam %}
+          <p class="empty">Сохрани дату экзамена и дневной лимит, чтобы построить расписание.</p>
+        {% elif not topics %}
+          <p class="empty">Добавь темы, чтобы увидеть план подготовки.</p>
+        {% endif %}
+
+        {% if days %}
+          <ol class="schedule-list">
+            {% for day in days %}
+              <li class="study-day">
+                <div class="day-header">
+                  <h3><time datetime="{{ day.date.isoformat() }}">{{ 'Сегодня, ' if day.date == today else '' }}{{ day.date.strftime('%d.%m') }}</time></h3>
+                  <span class="duration">{{ day.minutes }} / {{ exam.daily_minutes }} мин</span>
+                </div>
+                <ul>
+                  {% for topic in day.topics %}
+                    <li><span>{{ topic.name }}</span><span class="duration">{{ topic.minutes }} мин</span></li>
+                  {% endfor %}
+                </ul>
+              </li>
+            {% endfor %}
+          </ol>
+        {% endif %}
+
+        {% if unscheduled %}
+          <div class="unscheduled">
+            <h3>Не поместилось</h3>
+            <ul>
+              {% for topic in unscheduled %}
+                <li>
+                  <span>{{ topic.name }}</span>
+                  <span class="duration">{{ topic.minutes }} мин{% if topic.minutes > exam.daily_minutes %}, больше дневного лимита{% endif %}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </section>
+    </div>
   </main>
 </body>
 </html>
