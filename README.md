@@ -4,7 +4,9 @@
 
 ## Планировщик
 
-Нужен Python 3.10 или новее. Из каталога проекта выполните:
+Нужен Python 3.10 или новее.
+
+### macOS и Linux
 
 ```bash
 git clone https://github.com/lavrikk1/LLM-project.git
@@ -15,7 +17,22 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-В Windows PowerShell используйте `.\.venv\Scripts\Activate.ps1` для активации окружения. Откройте [127.0.0.1:8000](http://127.0.0.1:8000) в браузере.
+### Windows PowerShell
+
+Если репозиторий ещё не скачан, выполните команды ниже. Если он уже на компьютере, перейдите в существующую папку `LLM-project` и начните с `py -3 -m venv .venv`.
+
+```powershell
+Set-Location $env:USERPROFILE
+git clone https://github.com/lavrikk1/LLM-project.git
+Set-Location .\LLM-project
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+Если команда `py` недоступна, используйте `python -m venv .venv`. При запуске через `python.exe` из папки `.venv` активация не нужна.
+
+Откройте [127.0.0.1:8000](http://127.0.0.1:8000) в браузере.
 
 1. Укажите название и дату экзамена, а также дневной лимит занятий.
 2. Добавьте темы и время на каждую. Чтобы изменить тему, раскройте её строку.
