@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Подготовка к экзамену</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='planner.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="page-header">
+      <h1>Подготовка к экзамену</h1>
+      {% if exam %}
+        <p>{{ exam.name }} <span aria-hidden="true">·</span> <time datetime="{{ exam.exam_date }}">{{ exam.exam_date }}</time></p>
+      {% else %}
+        <p>Укажи дату экзамена и сколько времени можешь заниматься в день.</p>
+      {% endif %}
+    </header>
+
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <p class="notice notice-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+
+    <section class="card" aria-labelledby="exam-title">
+      <h2 id="exam-title">Настройки экзамена</h2>
+      <form method="post" action="{{ url_for('save_exam') }}" class="settings-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Название
+          <input name="name" value="{{ exam.name if exam else '' }}" placeholder="Например, линейная алгебра" required>
+        </label>
+        <label>Дата экзамена
+          <input type="date" name="exam_date" value="{{ exam.exam_date if exam else '' }}" required>
+        </label>
+        <label>Минут в день
+          <input type="number" name="daily_minutes" min="1" max="1440" step="1" value="{{ exam.daily_minutes if exam else '' }}" placeholder="60" required>
+        </label>
+        <button type="submit">Сохранить</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
