@@ -37,3 +37,25 @@ class PlannerTests(unittest.TestCase):
         page = self.save_exam("0")
         self.assertIn("Дневной лимит должен составлять от 1 до 1440 минут.", page)
         self.assertIn('value="60"', page)
+
+    def add_topic(self, name, minutes):
+        return self.client.post(
+            "/topics", data={"name": name, "minutes": minutes}, follow_redirects=True
+        ).get_data(as_text=True)
+
+    def test_creates_edits_and_deletes_topic(self):
+        page = self.add_topic("Матрицы", "40")
+        self.assertIn("Матрицы", page)
+        page = self.client.post(
+            "/topics/1/edit", data={"name": "Определители", "minutes": "55"}, follow_redirects=True
+        ).get_data(as_text=True)
+        self.assertIn("Определители", page)
+        self.assertIn("55 мин", page)
+        self.assertNotIn("Матрицы", page)
+        page = self.client.post("/topics/1/delete", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Тем пока нет.", page)
+
+    def test_rejects_blank_topic_name(self):
+        page = self.add_topic("  ", "40")
+        self.assertIn("Введите название темы.", page)
+        self.assertIn("Тем пока нет.", page)
