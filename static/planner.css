@@ -92,7 +92,6 @@ button:hover { background: var(--green-hover); }
   .settings-form { grid-template-columns: 1fr; }
 }
 
-.card + .card { margin-top: 16px; }
 .topic-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(90px, 130px) auto;
@@ -159,7 +158,7 @@ button:hover { background: var(--green-hover); }
   border: 1px solid var(--border);
   border-radius: 12px;
 }
-.study-day:first-child { background: #f0f3e9; }
+.study-day.is-today { background: #f0f3e9; }
 .day-header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .study-day h3, .unscheduled h3 { margin: 0; font-size: .99rem; }
 .study-day ul, .unscheduled ul { list-style: none; padding: 0; margin: 7px 0 0; }
@@ -176,4 +175,33 @@ button:hover { background: var(--green-hover); }
 
 @media (max-width: 880px) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  margin-bottom: 12px;
+}
+.section-header h2 { margin: 0; }
+.progress-label { color: var(--green); font-size: .88rem; font-weight: 650; }
+.topic-completed { color: var(--green); padding-left: 3px; white-space: nowrap; }
+.topic-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 2px; }
+.button-compact { padding-inline: 8px; font-size: .87rem; }
+.study-day ul li { align-items: center; padding: 0; }
+.schedule-topic { flex: 1; overflow-wrap: anywhere; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  .topic-actions { display: grid; }
+  .topic-actions button { min-height: 36px; }
 }
