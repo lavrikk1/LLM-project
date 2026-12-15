@@ -24,10 +24,10 @@ python app.py
 ```powershell
 Set-Location $env:USERPROFILE
 git clone https://github.com/lavrikk1/LLM-project.git
-Set-Location .\LLM-project
+Set-Location ./LLM-project
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+./.venv/Scripts/python.exe app.py
 ```
 
 Если команда `py` недоступна, используйте `python -m venv .venv`. При запуске через `python.exe` из папки `.venv` активация не нужна.
@@ -53,9 +53,19 @@ py -3 -m venv .venv
 
 ## Тесты и покрытие
 
-Запустите тесты после установки зависимостей.
+Запустите тесты из папки `LLM-project` после установки зависимостей.
 
-    python -m unittest discover -s tests -v
+**Windows (Git Bash или PowerShell)**
+
+```bash
+./.venv/Scripts/python.exe -m unittest discover -s tests -v
+```
+
+**macOS и Linux** (с активированным `.venv`)
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 Чтобы измерить покрытие кода планировщика с учётом ветвлений, установите coverage и выполните:
 
@@ -63,6 +73,6 @@ py -3 -m venv .venv
     python -m coverage run --branch --source=app,database,schedule -m unittest discover -s tests -v
     python -m coverage report -m
 
-В PowerShell без активации окружения используйте `.\.venv\Scripts\python.exe` вместо `python`.
+В Windows в командах для покрытия используйте `./.venv/Scripts/python.exe` вместо `python`.
 
 Правила работы с фичами, тестами и ревью описаны в [AGENTS.md](AGENTS.md).
