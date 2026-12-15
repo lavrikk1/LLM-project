@@ -68,6 +68,9 @@ class MultipleExamTests(unittest.TestCase):
                 """
             )
 
+        with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed database"):
+            database.execute("SELECT 1")
+
         with patch("app.date", wraps=date) as clock:
             clock.today.return_value = date(2027, 1, 10)
             client = create_app(self.config).test_client()
@@ -98,6 +101,9 @@ class MultipleExamTests(unittest.TestCase):
                     '[["2027-01-10", [1, 3]], ["2027-01-11", [2]]]');
                 """
             )
+
+        with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed database"):
+            database.execute("SELECT 1")
 
         with patch("app.date", wraps=date) as clock:
             clock.today.return_value = date(2027, 1, 10)
