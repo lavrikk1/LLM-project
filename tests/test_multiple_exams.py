@@ -81,3 +81,29 @@ class MultipleExamTests(unittest.TestCase):
             self.assertIn("Определители", schedule)
             self.assertNotIn("Матрицы", schedule)
             self.assertEqual(create_app(self.config).test_client().get("/exams/1").status_code, 200)
+
+    def test_existing_plan_snapshot_survives_migration(self):
+        with sqlite3.connect(self.database) as database:
+            database.executescript(
+                """
+                CREATE TABLE exam (id INTEGER PRIMARY KEY, name TEXT, exam_date TEXT, daily_minutes INTEGER);
+                CREATE TABLE topics (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, minutes INTEGER);
+                CREATE TABLE completed_topics (topic_id INTEGER PRIMARY KEY REFERENCES topics(id) ON DELETE CASCADE);
+                CREATE TABLE skipped_days (study_date TEXT PRIMARY KEY);
+                CREATE TABLE plan_snapshot (id INTEGER PRIMARY KEY, plan_date TEXT, assignments TEXT);
+                INSERT INTO exam VALUES (1, 'Математика', '2027-01-15', 60);
+                INSERT INTO topics VALUES (1, 'Матрицы', 20), (2, 'Уравнения', 50), (3, 'Плюсы', 20);
+                INSERT INTO completed_topics VALUES (1);
+                INSERT INTO plan_snapshot VALUES (1, '2027-01-10',
+                    '[["2027-01-10", [1, 3]], ["2027-01-11", [2]]]');
+                """
+            )
+
+        with patch("app.date", wraps=date) as clock:
+            clock.today.return_value = date(2027, 1, 10)
+            page = create_app(self.config).test_client().get("/exams/1").get_data(as_text=True)
+        schedule = page.split('id="schedule"', 1)[1]
+        today, tomorrow = schedule.split('datetime="2027-01-11"', 1)
+        self.assertIn("Плюсы", today)
+        self.assertIn("Уравнения", tomorrow)
+        self.assertNotIn("Матрицы", schedule)
