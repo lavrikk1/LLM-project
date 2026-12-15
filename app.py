@@ -7,6 +7,8 @@ from pathlib import Path
 from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
+from schedule import Topic, build_schedule
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS exam (
@@ -53,8 +55,16 @@ def create_app(test_config=None):
     @app.get("/")
     def index():
         exam = db().execute("SELECT * FROM exam WHERE id = 1").fetchone()
-        topics = db().execute("SELECT * FROM topics ORDER BY id").fetchall()
-        return render_template("index.html", exam=exam, topics=topics)
+        topics = [Topic(**row) for row in db().execute("SELECT * FROM topics ORDER BY id")]
+        today = date.today()
+        days, unscheduled = (
+            build_schedule(topics, today, date.fromisoformat(exam["exam_date"]), exam["daily_minutes"])
+            if exam
+            else ([], [])
+        )
+        return render_template(
+            "index.html", exam=exam, topics=topics, today=today, days=days, unscheduled=unscheduled
+        )
 
     @app.post("/exam")
     def save_exam():
