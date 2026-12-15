@@ -41,8 +41,25 @@ py -3 -m venv .venv
 
 Настройки, темы и отметки сохраняются в SQLite в файле `instance/exam.sqlite3`. Планировщик работает без модели и API-ключа.
 
-Запуск тестов после установки зависимостей.
+## Спецификации
 
-```bash
-python -m unittest discover -s tests -v
-```
+- [Настройка экзамена](specs/exam-settings.md)
+- [Список тем](specs/topics.md)
+- [Расписание подготовки](specs/study-schedule.md)
+- [Прогресс и пересчёт](specs/replan.md)
+
+## Тесты и покрытие
+
+Запустите тесты после установки зависимостей.
+
+    python -m unittest discover -s tests -v
+
+Чтобы измерить покрытие кода планировщика с учётом ветвлений, установите coverage и выполните:
+
+    python -m pip install coverage
+    python -m coverage run --branch --source=app,schedule -m unittest discover -s tests -v
+    python -m coverage report -m
+
+В PowerShell без активации окружения используйте `.\.venv\Scripts\python.exe` вместо `python`.
+
+Правила работы с фичами, тестами и ревью описаны в [AGENTS.md](AGENTS.md).

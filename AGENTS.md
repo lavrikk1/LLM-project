@@ -15,7 +15,7 @@
 - Установка зависимостей: python -m pip install -r requirements.txt
 - Локальный запуск: python app.py
 - Тесты: python -m unittest discover -s tests -v
-- Покрытие после установки coverage: python -m coverage run --branch --source=. -m unittest discover -s tests -v; python -m coverage report
+- Покрытие после установки coverage: python -m coverage run --branch --source=app,schedule -m unittest discover -s tests -v, затем python -m coverage report
 
 ## SDD, TDD и ревью
 

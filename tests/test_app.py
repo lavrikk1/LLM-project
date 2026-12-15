@@ -197,3 +197,26 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         response = self.client.post("/schedule/today", data={"skip": "invalid"})
         self.assertEqual(response.status_code, 400)
+
+    def test_persistence_across_app_instances(self):
+        self.save_exam()
+        self.add_topic("Матрицы", "40")
+        self.client.post("/topics/1/progress", data={"completed": "1"})
+        restarted = create_app({"TESTING": True, "DATABASE": self.app.config["DATABASE"]})
+        page = restarted.test_client().get("/").get_data(as_text=True)
+        self.assertIn('value="Алгебра"', page)
+        self.assertIn("Матрицы", page)
+        self.assertIn("Изучено 1 из 1", page)
+
+    def test_real_csrf_guard_requires_a_token_and_accepts_a_valid_form(self):
+        import re
+
+        protected = create_app({"TESTING": True, "DATABASE": self.app.config["DATABASE"]})
+        client = protected.test_client()
+        fields = {"name": "Алгебра", "exam_date": "2027-01-15", "daily_minutes": "60"}
+        self.assertEqual(client.post("/exam", data=fields).status_code, 400)
+        initial = client.get("/").get_data(as_text=True)
+        token = re.search(r'name="csrf_token" value="([^"]+)"', initial).group(1)
+        fields["csrf_token"] = token
+        page = client.post("/exam", data=fields, follow_redirects=True)
+        self.assertIn('value="Алгебра"', page.get_data(as_text=True))
