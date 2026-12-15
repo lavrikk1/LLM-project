@@ -178,3 +178,22 @@ class PlannerTests(unittest.TestCase):
         unscheduled = schedule.split("Не поместилось", 1)[1]
         self.assertIn("Длинная тема", unscheduled)
         self.assertIn("больше дневного лимита", unscheduled)
+
+
+    def test_stale_skip_does_not_skip_day_when_all_planned_work_is_complete(self):
+        with patch("app.date", wraps=date) as clock:
+            clock.today.return_value = date(2027, 1, 13)
+            self.save_exam()
+            self.add_topic("Матрицы", "40")
+            self.client.post("/topics/1/progress", data={"completed": "1"})
+            self.client.post("/schedule/today", data={"skip": "1", "day": "2027-01-13"})
+            page = self.add_topic("Определители", "40")
+        schedule = page.split('id="schedule"', 1)[1]
+        self.assertIn('datetime="2027-01-13"', schedule)
+        self.assertNotIn("Сегодня пропущено.", schedule)
+
+    def test_rejects_invalid_progress_and_skip_values(self):
+        response = self.client.post("/topics/1/progress", data={"completed": "invalid"})
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post("/schedule/today", data={"skip": "invalid"})
+        self.assertEqual(response.status_code, 400)

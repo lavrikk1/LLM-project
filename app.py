@@ -201,6 +201,11 @@ def create_app(test_config=None):
                     """
                     INSERT INTO skipped_days (study_date)
                     SELECT ? FROM exam WHERE id = 1 AND exam_date > ?
+                    AND EXISTS (
+                        SELECT 1 FROM topics
+                        LEFT JOIN completed_topics ON completed_topics.topic_id = topics.id
+                        WHERE completed_topics.topic_id IS NULL AND topics.minutes <= exam.daily_minutes
+                    )
                     ON CONFLICT(study_date) DO NOTHING
                     """,
                     (today, today),
